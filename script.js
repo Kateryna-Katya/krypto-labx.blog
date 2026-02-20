@@ -1,147 +1,193 @@
-import * as THREE from 'https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.module.min.js';
-
 document.addEventListener('DOMContentLoaded', () => {
-    
-    // --- 1. Инициализация иконок ---
-    if (typeof lucide !== 'undefined') lucide.createIcons();
+    // 1. Initialize Lucide Icons
+    lucide.createIcons();
 
-    // --- 2. Мобильное меню («Бургер») ---
-    const burger = document.querySelector('.burger');
-    const mobileMenu = document.querySelector('.mobile-menu');
-    const closeMenu = document.querySelector('.mobile-menu__close');
+    // =========================================
+    // HERO INTERACTIVE NETWORK ANIMATION (RESTORED)
+    // =========================================
+    const netCanvas = document.getElementById('hero-network-canvas');
+    if (netCanvas) {
+        const nCtx = netCanvas.getContext('2d');
+        let dots = [];
+        // На мобильных делаем меньше точек для производительности
+        const dotsCount = window.innerWidth < 768 ? 40 : 80;
+        const connectionDistance = 150;
+        let mouse = { x: null, y: null };
+
+        window.addEventListener('mousemove', (e) => {
+            mouse.x = e.clientX;
+            mouse.y = e.clientY;
+        });
+
+        function resizeNet() {
+            netCanvas.width = netCanvas.parentElement.offsetWidth;
+            netCanvas.height = netCanvas.parentElement.offsetHeight;
+        }
+        window.addEventListener('resize', resizeNet);
+        resizeNet();
+
+        class Dot {
+            constructor() {
+                this.x = Math.random() * netCanvas.width;
+                this.y = Math.random() * netCanvas.height;
+                this.vx = (Math.random() - 0.5) * 0.5;
+                this.vy = (Math.random() - 0.5) * 0.5;
+                this.radius = Math.random() * 2 + 1;
+            }
+            update() {
+                this.x += this.vx; this.y += this.vy;
+                if (this.x < 0 || this.x > netCanvas.width) this.vx *= -1;
+                if (this.y < 0 || this.y > netCanvas.height) this.vy *= -1;
+
+                // Mouse interaction
+                if (mouse.x) {
+                    let dx = mouse.x - this.x;
+                    let dy = mouse.y - this.y;
+                    let dist = Math.sqrt(dx*dx + dy*dy);
+                    if (dist < 100) {
+                        this.x -= dx * 0.02;
+                        this.y -= dy * 0.02;
+                    }
+                }
+            }
+            draw() {
+                nCtx.beginPath();
+                nCtx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                nCtx.fillStyle = 'rgba(99, 102, 241, 0.8)';
+                nCtx.fill();
+            }
+        }
+
+        for (let i = 0; i < dotsCount; i++) dots.push(new Dot());
+
+        function animateNet() {
+            nCtx.clearRect(0, 0, netCanvas.width, netCanvas.height);
+            for (let i = 0; i < dots.length; i++) {
+                dots[i].update(); dots[i].draw();
+                for (let j = i + 1; j < dots.length; j++) {
+                    let dx = dots[i].x - dots[j].x;
+                    let dy = dots[i].y - dots[j].y;
+                    let dist = Math.sqrt(dx * dx + dy * dy);
+                    if (dist < connectionDistance) {
+                        nCtx.beginPath();
+                        nCtx.strokeStyle = `rgba(255, 107, 53, ${1 - dist / connectionDistance})`;
+                        nCtx.lineWidth = 0.5;
+                        nCtx.moveTo(dots[i].x, dots[i].y);
+                        nCtx.lineTo(dots[j].x, dots[j].y);
+                        nCtx.stroke();
+                    }
+                }
+            }
+            requestAnimationFrame(animateNet);
+        }
+        animateNet();
+    }
+
+    // =========================================
+    // CASES SLIDER LOGIC
+    // =========================================
+    const compareBox = document.querySelector('.compare-box');
+    const beforePane = document.querySelector('.compare-pane--before');
+    const handle = document.querySelector('.compare-handle');
+
+    if (compareBox && beforePane && window.innerWidth > 768) {
+        const move = (e) => {
+            let x = e.type.includes('touch') ? e.touches[0].pageX : e.pageX;
+            let boxRect = compareBox.getBoundingClientRect();
+            let posX = x - boxRect.left;
+            let width = boxRect.width;
+            if (posX < 0) posX = 0;
+            if (posX > width) posX = width;
+            let percent = (posX / width) * 100;
+            beforePane.style.width = `${percent}%`;
+            handle.style.left = `${percent}%`;
+        };
+        compareBox.addEventListener('mousemove', move);
+        compareBox.addEventListener('touchmove', move);
+    }
+
+    // =========================================
+    // MOBILE MENU LOGIC
+    // =========================================
+    const burger = document.getElementById('burger');
+    const mobileMenu = document.getElementById('mobileMenu');
     const menuLinks = document.querySelectorAll('.mobile-menu__link');
 
-    const toggleMenu = () => mobileMenu.classList.toggle('mobile-menu--active');
-
-    burger?.addEventListener('click', toggleMenu);
-    closeMenu?.addEventListener('click', toggleMenu);
+    const toggleMenu = () => {
+        burger.classList.toggle('active');
+        mobileMenu.classList.toggle('active');
+        document.body.style.overflow = mobileMenu.classList.contains('active') ? 'hidden' : '';
+    };
+    burger.addEventListener('click', toggleMenu);
     menuLinks.forEach(link => link.addEventListener('click', toggleMenu));
 
-    // --- 3. Header Scroll Effect ---
-    const header = document.querySelector('.header');
-    window.addEventListener('scroll', () => {
-        header?.classList.toggle('header--scrolled', window.scrollY > 50);
-    });
-
-    // --- 4. Three.js Hero Scene ---
-    const initHeroScene = () => {
-        const container = document.getElementById('hero-canvas');
-        if (!container) return;
-
-        const scene = new THREE.Scene();
-        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 2000);
-        const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
-        renderer.setSize(window.innerWidth, window.innerHeight);
-        container.appendChild(renderer.domElement);
-
-        const geometry = new THREE.BufferGeometry();
-        const vertices = [];
-        for (let i = 0; i < 4000; i++) {
-            vertices.push(THREE.MathUtils.randFloatSpread(2000), THREE.MathUtils.randFloatSpread(2000), THREE.MathUtils.randFloatSpread(2000));
-        }
-        geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
-        const points = new THREE.Points(geometry, new THREE.PointsMaterial({ color: 0x635BFF, size: 2, transparent: true, opacity: 0.6 }));
-        scene.add(points);
-        camera.position.z = 1000;
-
-        let mouseX = 0, mouseY = 0;
-        document.addEventListener('mousemove', (e) => {
-            mouseX = (e.clientX - window.innerWidth / 2) / 150;
-            mouseY = (e.clientY - window.innerHeight / 2) / 150;
-        });
-
-        const animate = () => {
-            requestAnimationFrame(animate);
-            points.rotation.x += 0.0005; points.rotation.y += 0.0005;
-            camera.position.x += (mouseX - camera.position.x) * 0.05;
-            camera.position.y += (-mouseY - camera.position.y) * 0.05;
-            camera.lookAt(scene.position);
-            renderer.render(scene, camera);
+    // =========================================
+    // CONTACT FORM & CAPTCHA
+    // =========================================
+    const contactForm = document.getElementById('contactForm');
+    if(contactForm) {
+        const phoneInput = document.getElementById('phoneInput');
+        const captchaLabel = document.getElementById('captchaLabel');
+        const formMessage = document.getElementById('formMessage');
+        let captchaResult;
+        const generateCaptcha = () => {
+            const a = Math.floor(Math.random() * 10) + 1;
+            const b = Math.floor(Math.random() * 10) + 1;
+            captchaResult = a + b;
+            captchaLabel.innerText = `Решите пример: ${a} + ${b} = ?`;
         };
-        animate();
-    };
+        generateCaptcha();
+        phoneInput.addEventListener('input', (e) => { e.target.value = e.target.value.replace(/\D/g, ''); });
 
-    // --- 5. Image Morphing (Strategies) ---
-    const initStrategyMorph = () => {
-        const items = document.querySelectorAll('.strategy-item');
-        const morphImg = document.querySelector('.morph-img');
-        const shapes = {
-            circle: 'circle(45% at 50% 50%)',
-            polygon: 'polygon(20% 0%, 80% 0%, 100% 100%, 0% 100%)',
-            blob: 'polygon(30% 0%, 70% 0%, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0% 70%, 0% 30%)'
-        };
-        items.forEach(item => {
-            item.addEventListener('mouseenter', () => {
-                items.forEach(i => i.classList.remove('active'));
-                item.classList.add('active');
-                if(morphImg) morphImg.style.clipPath = shapes[item.dataset.shape] || shapes.circle;
-            });
-        });
-    };
-
-    // --- 6. Контактная форма + Валидация телефона + Капча ---
-    const initContactForm = () => {
-        const form = document.getElementById('ajax-form');
-        const phoneInput = document.getElementById('phone');
-        const questionEl = document.getElementById('captcha-question');
-        const messageEl = document.getElementById('form-message');
-
-        if (!form) return;
-
-        // Валидация телефона (только цифры и +)
-        phoneInput?.addEventListener('input', (e) => {
-            e.target.value = e.target.value.replace(/[^\d+]/g, '');
-        });
-
-        // Генерация капчи
-        let n1 = Math.floor(Math.random() * 10), n2 = Math.floor(Math.random() * 10);
-        if(questionEl) questionEl.textContent = `${n1} + ${n2}`;
-
-        form.addEventListener('submit', async (e) => {
+        contactForm.addEventListener('submit', (e) => {
             e.preventDefault();
-            const answer = parseInt(document.getElementById('captcha-answer').value);
-            if (answer !== (n1 + n2)) {
-                messageEl.textContent = "Ошибка капчи!";
-                messageEl.className = "form-message error";
-                return;
+            const userCaptcha = document.getElementById('captchaInput').value;
+            if (parseInt(userCaptcha) !== captchaResult) {
+                alert('Неверный ответ на капчу!'); generateCaptcha(); return;
             }
-
-            const btn = form.querySelector('button');
-            btn.disabled = true; btn.textContent = "Отправка...";
-
-            await new Promise(r => setTimeout(r, 1500)); // Имитация AJAX
-            
-            messageEl.textContent = "Успешно отправлено!";
-            messageEl.className = "form-message success";
-            form.reset();
-            btn.disabled = false; btn.innerHTML = 'Отправить запрос <i data-lucide="send"></i>';
-            if (typeof lucide !== 'undefined') lucide.createIcons();
-        });
-    };
-
-    // --- 7. Cookie Popup ---
-    const initCookiePopup = () => {
-        const popup = document.getElementById('cookie-popup');
-        const acceptBtn = document.getElementById('cookie-accept');
-        if (!localStorage.getItem('cookies_accepted')) {
-            setTimeout(() => popup?.classList.add('cookie-popup--active'), 2000);
-        }
-        acceptBtn?.addEventListener('click', () => {
-            localStorage.setItem('cookies_accepted', 'true');
-            popup?.classList.remove('cookie-popup--active');
-        });
-    };
-
-    // --- Запуск ---
-    initHeroScene();
-    initStrategyMorph();
-    initContactForm();
-    initCookiePopup();
-    if (typeof Swiper !== 'undefined') {
-        new Swiper('.insights-slider', {
-            slidesPerView: 1, spaceBetween: 30, loop: true,
-            navigation: { nextEl: '.swiper-button-next-custom', prevEl: '.swiper-button-prev-custom' },
-            breakpoints: { 768: { slidesPerView: 2 }, 1024: { slidesPerView: 3 } }
+            // Simulate AJAX
+            const submitBtn = contactForm.querySelector('button');
+            submitBtn.disabled = true; submitBtn.innerText = 'Отправка...';
+            setTimeout(() => {
+                contactForm.reset();
+                formMessage.innerText = 'Сообщение успешно отправлено! Мы свяжемся с вами в ближайшее время.';
+                formMessage.classList.add('success');
+                formMessage.style.display = 'block';
+                submitBtn.disabled = false; submitBtn.innerText = 'Начать сейчас'; generateCaptcha();
+                setTimeout(() => { formMessage.style.display = 'none'; }, 5000);
+            }, 1500);
         });
     }
+
+    // =========================================
+    // COOKIE POPUP
+    // =========================================
+    const cookiePopup = document.getElementById('cookiePopup');
+    if(cookiePopup) {
+        const acceptBtn = document.getElementById('acceptCookies');
+        if (!localStorage.getItem('cookieAccepted')) {
+            setTimeout(() => cookiePopup.classList.add('active'), 2000);
+        }
+        acceptBtn.addEventListener('click', () => {
+            localStorage.setItem('cookieAccepted', 'true');
+            cookiePopup.classList.remove('active');
+        });
+    }
+    
+    // Scroll Reveal (Simple version)
+    const observer = new IntersectionObserver((entries) => {
+        entries.forEach(entry => {
+            if (entry.isIntersecting) {
+                entry.target.style.opacity = '1';
+                entry.target.style.transform = 'translateY(0)';
+            }
+        });
+    }, { threshold: 0.1 });
+
+    document.querySelectorAll('.method__step, .blog__card, .contact__info, .contact__form-wrapper').forEach(el => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(30px)';
+        el.style.transition = 'all 0.6s ease-out';
+        observer.observe(el);
+    });
 });
